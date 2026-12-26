@@ -97,3 +97,7 @@ dialog .cierre button{color:var(--verde);font-weight:650;min-height:44px;padding
 .error{color:var(--grave);font-size:.92rem;min-height:1.4em}
 .lista{padding-left:1.3em;margin:10px 0 14px}.lista li{margin-top:8px}
 .pie{text-align:center;margin-top:28px!important}
+.boton{display:block;width:100%;min-height:48px;margin-top:12px;border-radius:12px;background:var(--verde);color:var(--fondo);font-weight:680;text-align:center}
+.hueco{margin-bottom:14px}
+.codigo{font:.78rem/1.45 ui-monospace,Menlo,monospace;background:var(--carta);border-radius:12px;padding:12px;margin:14px 0 8px;word-break:break-all;-webkit-user-select:all;user-select:all}
+.entrada .enlace{background:none;color:var(--verde)}

@@ -157,6 +157,53 @@ function imagenDia(d, entera) {
 }
 const verDia = d => hoja('Resumen del ' + dia(d.fecha), imagenDia(d, true));
 
+/* ---------- Notificaciones ---------- */
+const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const des64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+let avisosEstado = null; // 'no', 'bloqueadas', 'apagadas', 'alta' (falta dar el código) o 'activas'
+async function mirarAvisos() {
+  if (!('PushManager' in window) || !('Notification' in window) || !('serviceWorker' in navigator)) return 'no';
+  if (Notification.permission === 'denied') return 'bloqueadas';
+  const s = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+  if (!s || Notification.permission !== 'granted') return 'apagadas';
+  const h256 = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s.endpoint)));
+  const huella = [...h256].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 16);
+  return P.push.altas.includes(huella) ? 'activas' : 'alta';
+}
+async function refrescarAvisos() {
+  const e = await mirarAvisos().catch(() => 'no');
+  if (e !== avisosEstado) { avisosEstado = e; if (P) pintar(); }
+}
+function hojaCodigo(s) {
+  const codigo = b64(new TextEncoder().encode(JSON.stringify({ e: s.endpoint, p: b64(s.getKey('p256dh')), a: b64(s.getKey('auth')) })));
+  const boton = h('button', { class: 'boton', alTocar: async () => {
+    try { await navigator.clipboard.writeText(codigo); boton.textContent = 'Copiado ✓'; } catch { boton.textContent = 'Mantén pulsado el código para copiarlo'; }
+  } }, 'Copiar el código');
+  hoja('Último paso', h('p', null, 'Copia este código y pégaselo a Claude en el chat de Goldan. Solo hace falta una vez.'), boton,
+    h('p', { class: 'codigo' }, codigo), nota('Sirve para que tu PC sepa a qué iPhone avisar. No abre tus datos.'));
+}
+async function activarAvisos() {
+  try {
+    if (await Notification.requestPermission() !== 'granted') return;
+    const r = await navigator.serviceWorker.ready;
+    const s = await r.pushManager.getSubscription() || await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: des64(P.push.publica) });
+    hojaCodigo(s);
+  } catch (e) {
+    hoja('No se han podido activar', h('p', null, 'El iPhone ha rechazado la petición. Prueba otra vez con conexión.'), nota(String(e.message || e)));
+  } finally { refrescarAvisos(); }
+}
+function cartaAvisos() {
+  const boton = t => h('button', { class: 'boton', alTocar: activarAvisos }, t);
+  const T = {
+    apagadas: ['Activa las notificaciones', 'Un resumen cada mañana y un aviso si algo falla o necesita que decidas.', boton('Activar')],
+    alta: ['Falta un paso para las notificaciones', 'Tu PC aún no conoce este iPhone. Pásale el código a Claude.', boton('Ver el código')],
+    bloqueadas: ['Notificaciones bloqueadas', 'Actívalas en Ajustes, Notificaciones, Goldan.'],
+    activas: ['Notificaciones activas', 'Un resumen cada mañana y un aviso si algo falla o necesita que decidas.'],
+    no: ['Notificaciones no disponibles', 'Hacen falta iOS 16.4 o posterior y abrir la app desde su icono.'],
+  }[avisosEstado];
+  return T ? carta(h('h3', null, T[0]), nota(T[1]), T[2]) : null;
+}
+
 /* ---------- Vistas ---------- */
 const urgentes = () => P.pendientes.filter(p => p.cuando === 'ahora');
 const verPendiente = p => hoja('Te toca a ti', fichas(ficha(p.cuando === 'ahora' ? 'Ahora' : p.cuando, p.cuando === 'ahora' ? 'ojo' : ''), p.horas ? ficha(duracion(p.horas)) : null, p.codigo ? ficha(p.codigo) : null),
@@ -175,6 +222,7 @@ const VISTAS = {
     const r = P.resumen, u = urgentes(), t = P.tandas.find(x => x.hecho && x.estado !== 'sin trabajo'), prox = falta(r.proxima_cuando), d = P.dias[0];
     const f = P.fases.find(x => x.id === r.fase_actual), lib = P.cifras.filter(c => P.destacadas.includes(c.clave));
     return [cabecera('Goldan', new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })),
+      ['apagadas', 'alta'].includes(avisosEstado) ? h('div', { class: 'hueco' }, cartaAvisos()) : null,
       campo(), h('p', { class: 'frase' }, r.frase), f ? nota(`Fase actual: ${f.nombre}.`) : null,
       u.length ? [h('h2', null, 'Te toca a ti'), carta(u.map(filaPend))] : null,
       h('h2', null, 'Próxima sesión'), carta(h('h3', null, prox ? `${dia(r.proxima_cuando)} a las ${hora(r.proxima_cuando)} (${prox})` : 'Ya debería haber empezado'), nota(r.proxima_plan)),
@@ -224,7 +272,8 @@ const VISTAS = {
       gs.map(g => { const ps = P.pendientes.filter(p => p.cuando === g); return ps.length ? [h('h2', null, g[0].toUpperCase() + g.slice(1) + (g === 'enero' && h1 ? ` (${duracion(h1)})` : '')), carta(ps.map(filaPend))] : null; }),
       h('h2', null, 'Riesgos abiertos'), carta(P.criticos.sort((a, b) => G[a.gravedad][2] - G[b.gravedad][2]).map(c => fila([h('h3', null, c.titulo), fichas(ficha(...G[c.gravedad]), ficha(c.estado === 'vigilando' ? 'Vigilado' : 'Abierto'), ficha(c.quien === 'los dos' ? 'Los dos' : c.quien))],
         () => hoja(c.titulo, h('h2', null, 'Qué pasa'), carta(h('p', null, c.que_pasa)), h('h2', null, 'Qué hace falta'), carta(h('p', null, c.que_hace_falta)))))),
-      nota(`${plural(P.criticos_resueltos, 'riesgo resuelto', 'riesgos resueltos')}.`)];
+      nota(`${plural(P.criticos_resueltos, 'riesgo resuelto', 'riesgos resueltos')}.`),
+      h('h2', null, 'Notificaciones'), cartaAvisos()];
   },
 };
 function porSemana(ps) {
@@ -286,6 +335,7 @@ async function cargar(aMano) {
     const igual = P && P.generado === nuevo.generado && guardado === x.guardado;
     P = nuevo; guardado = x.guardado;
     if (!igual || aMano) pintar();
+    refrescarAvisos();
   } catch (e) {
     if (e.message === 'clave') { localStorage.removeItem('codigo'); P = null; entrada('Ese código no abre los datos. Revísalo.'); }
     else if (!P) entrada(e.message === 'red' || e instanceof TypeError ? 'No hay conexión. Inténtalo otra vez.' : 'Los datos han llegado mal. Inténtalo más tarde.');
@@ -312,7 +362,18 @@ function entrada(error) {
     h('label', { for: 'codigo' }, 'Escribe tu código. Solo hace falta la primera vez.'), campoClave, err, h('button', { alTocar: abrir }, 'Abrir')));
 }
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+// En el iPhone, la app instalada no comparte nada con Safari: el código se pone ya dentro de la app.
+function instalar() {
+  $('#vista').replaceChildren(h('div', { class: 'entrada' }, h('img', { src: 'icono-180.png', alt: '' }), h('h1', null, 'Ponla en tu pantalla de inicio'),
+    h('ol', { class: 'lista' }, h('li', null, 'Toca Compartir, el cuadrado con la flecha hacia arriba. Si no lo ves, está en el botón de los tres puntos.'), h('li', null, 'Elige «Añadir a pantalla de inicio» y toca Añadir.'), h('li', null, 'Cierra Safari y abre Goldan desde su icono.')),
+    h('button', { class: 'enlace', alTocar: () => entrada() }, 'Abrirla aquí, sin instalar')));
+}
+function irA(v) { if (VISTAS[v]) { vista = v; if (P) { cargar(); pintar(true); } } }
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js');
+  navigator.serviceWorker.addEventListener('message', e => irA(e.data.vista));
+}
+if (location.hash) { irA(location.hash.slice(1)); history.replaceState(null, '', './'); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && P) cargar(); });
 clave = localStorage.getItem('codigo');
-if (clave) cargar(); else entrada();
+if (clave) cargar(); else if (/iPhone|iPod/.test(navigator.userAgent) && !navigator.standalone) instalar(); else entrada();
