@@ -1,5 +1,5 @@
 // Red primero, copia guardada si no hay conexión. Todo lo que pasa por aquí con datos va cifrado.
-const CACHE = 'goldan-2';
+const CACHE = 'goldan-3';
 const BASE = ['./', 'app.css', 'app.js', 'manifest.webmanifest', 'icono-180.png', 'icono-192.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE)).then(() => self.skipWaiting()));

@@ -180,7 +180,7 @@ function hojaCodigo(s) {
     try { await navigator.clipboard.writeText(codigo); boton.textContent = 'Copiado ✓'; } catch { boton.textContent = 'Mantén pulsado el código para copiarlo'; }
   } }, 'Copiar el código');
   hoja('Último paso', h('p', null, 'Copia este código y pégaselo a Claude en el chat de Goldan. Solo hace falta una vez.'), boton,
-    h('p', { class: 'codigo' }, codigo), nota('Sirve para que tu PC sepa a qué iPhone avisar. No abre tus datos.'));
+    h('p', { class: 'codigo' }, codigo), nota('Sirve para que tu PC sepa a qué dispositivo avisar. No abre tus datos.'));
 }
 async function activarAvisos() {
   try {
@@ -189,17 +189,17 @@ async function activarAvisos() {
     const s = await r.pushManager.getSubscription() || await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: des64(P.push.publica) });
     hojaCodigo(s);
   } catch (e) {
-    hoja('No se han podido activar', h('p', null, 'El iPhone ha rechazado la petición. Prueba otra vez con conexión.'), nota(String(e.message || e)));
+    hoja('No se han podido activar', h('p', null, 'El dispositivo ha rechazado la petición. Prueba otra vez con conexión.'), nota(String(e.message || e)));
   } finally { refrescarAvisos(); }
 }
 function cartaAvisos() {
   const boton = t => h('button', { class: 'boton', alTocar: activarAvisos }, t);
   const T = {
     apagadas: ['Activa las notificaciones', 'Un resumen cada mañana y un aviso si algo falla o necesita que decidas.', boton('Activar')],
-    alta: ['Falta un paso para las notificaciones', 'Tu PC aún no conoce este iPhone. Pásale el código a Claude.', boton('Ver el código')],
-    bloqueadas: ['Notificaciones bloqueadas', 'Actívalas en Ajustes, Notificaciones, Goldan.'],
+    alta: ['Falta un paso para las notificaciones', 'Claude aún no conoce este dispositivo. Pásale el código a Claude.', boton('Ver el código')],
+    bloqueadas: ['Notificaciones bloqueadas', 'En el iPhone, actívalas en Ajustes, Notificaciones, Goldan. En un PC, en los permisos del sitio del navegador.'],
     activas: ['Notificaciones activas', 'Un resumen cada mañana y un aviso si algo falla o necesita que decidas.'],
-    no: ['Notificaciones no disponibles', 'Hacen falta iOS 16.4 o posterior y abrir la app desde su icono.'],
+    no: ['Notificaciones no disponibles', 'En el iPhone hacen falta iOS 16.4 o posterior y abrir la app desde su icono.'],
   }[avisosEstado];
   return T ? carta(h('h3', null, T[0]), nota(T[1]), T[2]) : null;
 }
